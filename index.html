@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Letter Dash</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --page: #f5f8ee;
+      --text: #23332d;
+      --muted: #61736b;
+      --panel: #fffef7;
+      --border: #2d4940;
+      --key: #f4f8f2;
+      --overlay: #f5f8eea8;
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+      background: var(--page);
+      color: var(--text);
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --page: #17221e;
+      --text: #e3eee6;
+      --muted: #a9bcaf;
+      --panel: #23332d;
+      --border: #8eaa98;
+      --key: #354a40;
+      --overlay: #0b1410c7;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: var(--page);
+    }
+
+    main {
+      width: min(900px, 100%);
+      text-align: center;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: clamp(2rem, 5vw, 3rem);
+      letter-spacing: 0.04em;
+    }
+
+    .subtitle {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 1rem;
+    }
+
+    .game-frame {
+      position: relative;
+      overflow: hidden;
+      border: 3px solid var(--border);
+      border-radius: 18px;
+      background: var(--page);
+      box-shadow: 0 14px 35px #23332d1a;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 900 / 360;
+    }
+
+    .hud {
+      position: absolute;
+      inset: 14px 18px auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--text);
+    }
+
+    .score { font-variant-numeric: tabular-nums; }
+
+    .hud-top, .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .hud-bottom {
+      font-size: 0.78rem;
+      letter-spacing: 0.04em;
+    }
+
+    .toolbar, .touch-controls {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .toolbar { margin: 0 0 14px; }
+    .touch-controls { margin: 14px 0 0; }
+
+    button {
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 14px;
+      background: var(--panel);
+      color: var(--text);
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    button:hover:not(:disabled) { filter: brightness(1.08); }
+    button:focus-visible { outline: 3px solid #edaa4d; outline-offset: 2px; }
+    button:disabled { cursor: not-allowed; opacity: 0.55; }
+    #jump-button { min-width: 150px; background: #f5c66b; color: #493a2a; }
+
+    .message {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: var(--overlay);
+      transition: opacity 160ms ease;
+    }
+
+    .message.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .message-card {
+      max-width: 430px;
+      padding: 22px 28px;
+      border: 2px solid var(--border);
+      border-radius: 16px;
+      background: var(--panel);
+      box-shadow: 0 8px 20px #23332d20;
+    }
+
+    .message-card h2 {
+      margin: 0 0 8px;
+      font-size: clamp(1.5rem, 4vw, 2rem);
+    }
+
+    .message-card p { margin: 0; line-height: 1.5; }
+
+    kbd {
+      display: inline-block;
+      min-width: 1.8em;
+      padding: 0.12em 0.4em;
+      border: 1px solid #8da296;
+      border-bottom-width: 3px;
+      border-radius: 6px;
+      background: var(--key);
+      font: inherit;
+      font-weight: 800;
+    }
+
+    .help {
+      margin: 14px 0 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    #storage-status { min-height: 1.2em; }
+
+    @media (max-width: 520px) {
+      body { padding: 14px; }
+      .hud { inset: 10px 12px auto; font-size: 0.8rem; }
+      .hud-bottom { font-size: 0.65rem; }
+      .message-card { padding: 16px 18px; }
+      .toolbar button { padding: 8px 10px; font-size: 0.9rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Letter Dash</h1>
+    <p class="subtitle">A tiny dino run where every jump has a password.</p>
+
+    <div class="toolbar" role="group" aria-label="Game options">
+      <button id="pause-button" type="button" disabled>Pause (P)</button>
+      <button id="sound-button" type="button" aria-pressed="false">Sound: Off</button>
+      <button id="theme-button" type="button" aria-pressed="false">Dark mode: Off</button>
+    </div>
+
+    <div class="game-frame">
+      <canvas id="game" width="900" height="360" aria-label="Letter Dash game"></canvas>
+      <div class="hud" aria-hidden="true">
+        <div class="hud-top">
+          <span>LETTER DASH</span>
+          <span class="score">SCORE <span id="score">00000</span></span>
+        </div>
+        <div class="hud-bottom">
+          <span>BEST <span id="best-score">00000</span></span>
+          <span>STREAK x<span id="streak">0</span></span>
+          <span id="difficulty">WARMING UP</span>
+        </div>
+      </div>
+      <div class="message" id="message">
+        <div class="message-card">
+          <h2 id="message-title">Ready, runner?</h2>
+          <p id="message-text">Jump over each letter tile by pressing the matching letter key.</p>
+          <button id="message-action" type="button" style="margin-top: 14px">Start game</button>
+          <p style="margin-top: 12px"><kbd>Enter</kbd> to start</p>
+        </div>
+      </div>
+    </div>
+    <div class="touch-controls" role="group" aria-label="Touch controls">
+      <button id="jump-button" type="button" disabled>Jump: —</button>
+    </div>
+    <p class="help">Tap the matching letter for a short hop, or hold it longer for a higher jump. Build a streak for bonus points. Press <kbd>P</kbd> to pause.</p>
+    <p class="help" id="storage-status" role="status" aria-live="polite"></p>
+  </main>
+
+  <script>
+    (() => {
+      const canvas = document.querySelector("#game");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.querySelector("#score");
+      const bestScoreEl = document.querySelector("#best-score");
+      const streakEl = document.querySelector("#streak");
+      const difficultyEl = document.querySelector("#difficulty");
+      const message = document.querySelector("#message");
+      const messageTitle = document.querySelector("#message-title");
+      const messageText = document.querySelector("#message-text");
+      const messageAction = document.querySelector("#message-action");
+      const pauseButton = document.querySelector("#pause-button");
+      const soundButton = document.querySelector("#sound-button");
+      const themeButton = document.querySelector("#theme-button");
+      const jumpButton = document.querySelector("#jump-button");
+      const storageStatus = document.querySelector("#storage-status");
+
+      const groundY = 294;
+      const player = { x: 112, y: groundY - 44, width: 42, height: 44, vy: 0, jumping: false };
+      const letters = "ASDFJKL";
+      const obstacleTypes = [
+        { kind: "crate", width: 42, height: 46, color: "#f5c66b" },
+        { kind: "tower", width: 44, height: 58, color: "#ed936d" },
+        { kind: "barrier", width: 62, height: 34, color: "#a7c8e3" }
+      ];
+      const maxJumpHoldFrames = 18;
+      let obstacles = [];
+      let clouds = [{ x: 165, y: 66 }, { x: 520, y: 104 }, { x: 770, y: 53 }];
+      let score = 0;
+      let bestScore = 0;
+      let streak = 0;
+      let speed = 5;
+      let spawnDistance = 650;
+      let running = false;
+      let gameOver = false;
+      let paused = false;
+      let soundEnabled = false;
+      let jumpHeld = false;
+      let jumpHoldFrames = 0;
+      let activeJumpKey = "";
+      let audioContext = null;
+      let lastTime = 0;
+      let animationId = 0;
+
+      function readSetting(key, fallback) {
+        try {
+          const value = localStorage.getItem(key);
+          return value === null ? fallback : value;
+        } catch (error) {
+          storageStatus.textContent = "Browser storage is unavailable; settings and best score may not persist.";
+          return fallback;
+        }
+      }
+
+      function saveSetting(key, value) {
+        try {
+          localStorage.setItem(key, value);
+        } catch (error) {
+          storageStatus.textContent = "Browser storage is unavailable; settings and best score may not persist.";
+        }
+      }
+
+      function updateScoreDisplay() {
+        scoreEl.textContent = String(Math.floor(score)).padStart(5, "0");
+        const displayedScore = Math.floor(score);
+        if (displayedScore > bestScore) {
+          bestScore = displayedScore;
+          bestScoreEl.textContent = String(bestScore).padStart(5, "0");
+          saveSetting("letterDashBest", String(bestScore));
+        }
+        difficultyEl.textContent = score < 100 ? "WARMING UP"
+          : score < 220 ? "QUICK"
+          : score < 380 ? "FAST"
+          : score < 540 ? "INTENSE"
+          : "EXPERT";
+      }
+
+      function updateControls() {
+        const next = obstacles[0];
+        const jumpWindow = speed * 33 + 35;
+        const canJump = running && !paused && !player.jumping && next
+          && next.x < player.x + jumpWindow && next.x > player.x - 20;
+        jumpButton.textContent = next ? `Jump: ${next.letter}` : "Jump: —";
+        jumpButton.disabled = !canJump;
+        pauseButton.disabled = !running;
+        pauseButton.textContent = paused ? "Resume (P)" : "Pause (P)";
+      }
+
+      function playTone(frequency, duration) {
+        if (!soundEnabled) return;
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        if (!audioContext) audioContext = new AudioContextClass();
+        if (audioContext.state === "suspended") audioContext.resume();
+
+        const oscillator = audioContext.createOscillator();
+        const volume = audioContext.createGain();
+        oscillator.frequency.value = frequency;
+        volume.gain.setValueAtTime(0.08, audioContext.currentTime);
+        volume.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+        oscillator.connect(volume);
+        volume.connect(audioContext.destination);
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + duration);
+      }
+
+      function setTheme(theme, persist) {
+        document.documentElement.dataset.theme = theme;
+        const isDark = theme === "dark";
+        themeButton.textContent = `Dark mode: ${isDark ? "On" : "Off"}`;
+        themeButton.setAttribute("aria-pressed", String(isDark));
+        if (persist) saveSetting("letterDashTheme", theme);
+        draw();
+      }
+
+      function reset() {
+        obstacles = [];
+        score = 0;
+        streak = 0;
+        speed = 5;
+        spawnDistance = 650;
+        player.y = groundY - player.height;
+        player.vy = 0;
+        player.jumping = false;
+        jumpHeld = false;
+        jumpHoldFrames = 0;
+        activeJumpKey = "";
+        running = true;
+        gameOver = false;
+        paused = false;
+        updateScoreDisplay();
+        streakEl.textContent = "0";
+        messageAction.textContent = "Start game";
+        message.classList.add("hidden");
+        lastTime = performance.now();
+        cancelAnimationFrame(animationId);
+        animationId = requestAnimationFrame(loop);
+        updateControls();
+      }
+
+      function jump(key, hold = false) {
+        if (!running || paused || player.jumping) return;
+        const next = obstacles[0];
+        const jumpWindow = speed * 33 + 35;
+        if (next && key.toUpperCase() === next.letter && next.x < player.x + jumpWindow && next.x > player.x - 20) {
+          player.vy = -13;
+          player.jumping = true;
+          jumpHeld = hold;
+          jumpHoldFrames = 0;
+          activeJumpKey = hold ? next.letter : "";
+          playTone(420, 0.1);
+        }
+      }
+
+      function endGame() {
+        running = false;
+        gameOver = true;
+        paused = false;
+        messageTitle.textContent = "Run over!";
+        messageText.textContent = `You scored ${Math.floor(score)} with a streak of ${streak}. Ready for another run?`;
+        messageAction.textContent = "Play again";
+        message.querySelector("kbd").textContent = "Enter";
+        message.classList.remove("hidden");
+        updateControls();
+      }
+
+      function spawnObstacle() {
+        const letter = letters[Math.floor(Math.random() * letters.length)];
+        const type = obstacleTypes[Math.floor(Math.random() * obstacleTypes.length)];
+        obstacles.push({
+          x: canvas.width + 20,
+          y: groundY - type.height,
+          width: type.width,
+          height: type.height,
+          letter,
+          type,
+          passed: false
+        });
+        const gapReduction = Math.min(score * 0.2, 130);
+        const minGap = 650 - gapReduction;
+        const maxGap = 790 - gapReduction;
+        spawnDistance = minGap + Math.random() * (maxGap - minGap);
+      }
+
+      function togglePause() {
+        if (!running) return;
+        paused = !paused;
+        jumpHeld = false;
+        activeJumpKey = "";
+        if (paused) {
+          messageTitle.textContent = "Paused";
+          messageText.textContent = "Take a breather. Your run is waiting.";
+          messageAction.textContent = "Resume";
+          message.querySelector("kbd").textContent = "P";
+          message.classList.remove("hidden");
+        } else {
+          message.classList.add("hidden");
+          lastTime = performance.now();
+        }
+        updateControls();
+      }
+
+      function update(delta) {
+        const step = Math.min(delta / 16.67, 2);
+        score += step * 0.16;
+        speed = Math.min(5 + score / 100, 11);
+        updateScoreDisplay();
+
+        player.y += player.vy * step;
+        const rising = player.vy < 0;
+        const holdProgress = Math.min(jumpHoldFrames / maxJumpHoldFrames, 1);
+        const extendingJump = jumpHeld && rising && jumpHoldFrames < maxJumpHoldFrames;
+        const gravity = !rising ? 0.5
+          : extendingJump ? 0.3
+          : 1.3 - holdProgress * 0.6;
+        player.vy += gravity * step;
+        if (extendingJump) jumpHoldFrames = Math.min(maxJumpHoldFrames, jumpHoldFrames + step);
+        if (player.y >= groundY - player.height) {
+          player.y = groundY - player.height;
+          player.vy = 0;
+          player.jumping = false;
+          jumpHeld = false;
+          activeJumpKey = "";
+        }
+
+        spawnDistance -= step * speed;
+        if (spawnDistance <= 0) spawnObstacle();
+        obstacles.forEach(obstacle => {
+          obstacle.x -= speed * step;
+          if (!obstacle.passed && obstacle.x + obstacle.width < player.x) {
+            obstacle.passed = true;
+            streak += 1;
+            score += 10 + Math.min(streak * 2, 20);
+            streakEl.textContent = String(streak);
+            updateScoreDisplay();
+            playTone(660 + Math.min(streak, 8) * 35, 0.14);
+          }
+        });
+        obstacles = obstacles.filter(obstacle => obstacle.x + obstacle.width > -10);
+
+        clouds.forEach(cloud => {
+          cloud.x -= speed * 0.18 * step;
+          if (cloud.x < -70) cloud.x = canvas.width + 30;
+        });
+
+        for (const obstacle of obstacles) {
+          const overlaps = player.x + player.width - 7 > obstacle.x + 4
+            && player.x + 7 < obstacle.x + obstacle.width - 4
+            && player.y + player.height - 8 > obstacle.y + 8;
+          if (overlaps) {
+            endGame();
+            return;
+          }
+        }
+      }
+
+      function drawCloud(x, y) {
+        ctx.fillStyle = document.documentElement.dataset.theme === "dark" ? "#50685f" : "#ffffffb8";
+        ctx.beginPath();
+        ctx.arc(x, y + 10, 17, 0, Math.PI * 2);
+        ctx.arc(x + 21, y, 22, 0, Math.PI * 2);
+        ctx.arc(x + 46, y + 11, 16, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function draw() {
+        const darkMode = document.documentElement.dataset.theme === "dark";
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+        sky.addColorStop(0, darkMode ? "#243b34" : "#dff3e7");
+        sky.addColorStop(1, darkMode ? "#17221e" : "#f5f8ee");
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        clouds.forEach(cloud => drawCloud(cloud.x, cloud.y));
+        ctx.fillStyle = darkMode ? "#304c40" : "#b8ddc4";
+        ctx.beginPath();
+        ctx.moveTo(0, groundY);
+        ctx.quadraticCurveTo(180, 218, 350, groundY);
+        ctx.quadraticCurveTo(580, 228, 900, groundY);
+        ctx.fill();
+
+        ctx.fillStyle = darkMode ? "#294234" : "#547a62";
+        ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+        ctx.fillStyle = darkMode ? "#73947b" : "#385b47";
+        ctx.fillRect(0, groundY, canvas.width, 5);
+        ctx.fillStyle = darkMode ? "#587460" : "#a9c5a9";
+        for (let x = -20; x < canvas.width; x += 38) {
+          const offset = (score * speed * 2) % 38;
+          ctx.fillRect(x - offset, groundY + 24, 16, 3);
+        }
+
+        // A compact, friendly dino silhouette.
+        const px = player.x;
+        const py = player.y;
+        const dinoColor = darkMode ? "#dcefe1" : "#2d4940";
+        ctx.fillStyle = dinoColor;
+        ctx.fillRect(px + 5, py + 16, 30, 25);
+        ctx.fillRect(px + 22, py + 2, 22, 22);
+        ctx.fillRect(px + 34, py + 10, 14, 8);
+        ctx.fillRect(px, py + 22, 10, 7);
+        ctx.fillStyle = darkMode ? "#243b34" : "#f5f8ee";
+        ctx.fillRect(px + 36, py + 7, 4, 4);
+        ctx.fillStyle = dinoColor;
+        if (!player.jumping && Math.floor(performance.now() / 100) % 2 === 0) {
+          ctx.fillRect(px + 10, py + 38, 7, 9);
+          ctx.fillRect(px + 27, py + 38, 7, 9);
+        } else {
+          ctx.fillRect(px + 11, py + 38, 7, 6);
+          ctx.fillRect(px + 27, py + 38, 7, 6);
+        }
+
+        obstacles.forEach(obstacle => {
+          ctx.fillStyle = obstacle.type.color;
+          ctx.strokeStyle = "#8c5a32";
+          ctx.lineWidth = 3;
+          if (obstacle.type.kind === "tower") {
+            ctx.beginPath();
+            ctx.roundRect(obstacle.x + 8, obstacle.y, obstacle.width - 16, obstacle.height, 7);
+            ctx.roundRect(obstacle.x, obstacle.y + 8, obstacle.width, 18, 6);
+            ctx.fill();
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.roundRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height, obstacle.type.kind === "barrier" ? 5 : 9);
+            ctx.fill();
+            ctx.stroke();
+            if (obstacle.type.kind === "barrier") {
+              ctx.fillStyle = "#ffffff77";
+              ctx.fillRect(obstacle.x + 8, obstacle.y + 5, 5, obstacle.height - 10);
+              ctx.fillRect(obstacle.x + obstacle.width - 13, obstacle.y + 5, 5, obstacle.height - 10);
+            }
+          }
+          ctx.fillStyle = "#493a2a";
+          ctx.font = "800 27px Trebuchet MS, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(obstacle.letter, obstacle.x + obstacle.width / 2, obstacle.y + obstacle.height / 2 + 1);
+        });
+
+        if (obstacles[0]) {
+          const cue = obstacles[0];
+          ctx.fillStyle = darkMode ? "#e3eee6" : "#2d4940";
+          ctx.font = "700 14px Trebuchet MS, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(`PRESS ${cue.letter}`, cue.x + cue.width / 2, cue.y - 9);
+        }
+      }
+
+      function loop(now) {
+        const delta = now - lastTime;
+        lastTime = now;
+        if (running && !paused) update(delta);
+        draw();
+        updateControls();
+        if (running) animationId = requestAnimationFrame(loop);
+      }
+
+      window.addEventListener("keydown", event => {
+        if (event.key.toLowerCase() === "p") {
+          event.preventDefault();
+          togglePause();
+          return;
+        }
+        if (event.key === "Enter" && paused) {
+          event.preventDefault();
+          togglePause();
+          return;
+        }
+        if (event.key === "Enter" && (!running || gameOver)) {
+          event.preventDefault();
+          reset();
+          return;
+        }
+        if (/^[a-z]$/i.test(event.key)) jump(event.key, true);
+      });
+
+      window.addEventListener("keyup", event => {
+        if (event.key.toUpperCase() === activeJumpKey) {
+          jumpHeld = false;
+          activeJumpKey = "";
+        }
+      });
+
+      pauseButton.addEventListener("click", togglePause);
+      messageAction.addEventListener("click", () => {
+        if (paused) togglePause();
+        else reset();
+      });
+      jumpButton.addEventListener("click", () => {
+        if (obstacles[0]) jump(obstacles[0].letter);
+      });
+      jumpButton.addEventListener("pointerdown", event => {
+        if (obstacles[0]) jump(obstacles[0].letter, true);
+        if (jumpHeld) jumpButton.setPointerCapture(event.pointerId);
+      });
+      jumpButton.addEventListener("pointerup", () => {
+        jumpHeld = false;
+        activeJumpKey = "";
+      });
+      jumpButton.addEventListener("pointercancel", () => {
+        jumpHeld = false;
+        activeJumpKey = "";
+      });
+      soundButton.addEventListener("click", () => {
+        soundEnabled = !soundEnabled;
+        soundButton.textContent = `Sound: ${soundEnabled ? "On" : "Off"}`;
+        soundButton.setAttribute("aria-pressed", String(soundEnabled));
+        saveSetting("letterDashSound", soundEnabled ? "on" : "off");
+        if (soundEnabled) playTone(520, 0.08);
+      });
+      themeButton.addEventListener("click", () => {
+        setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", true);
+      });
+
+      const storedBest = Number.parseInt(readSetting("letterDashBest", "0"), 10);
+      bestScore = Number.isFinite(storedBest) && storedBest > 0 ? storedBest : 0;
+      bestScoreEl.textContent = String(bestScore).padStart(5, "0");
+      soundEnabled = readSetting("letterDashSound", "off") === "on";
+      soundButton.textContent = `Sound: ${soundEnabled ? "On" : "Off"}`;
+      soundButton.setAttribute("aria-pressed", String(soundEnabled));
+      setTheme(readSetting("letterDashTheme", "light") === "dark" ? "dark" : "light", false);
+      updateControls();
+      draw();
+    })();
+  </script>
+</body>
+</html>
