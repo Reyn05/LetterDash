@@ -2,7 +2,7 @@
 
 Letter Dash is a browser-based, Chrome Dino-inspired runner with a pixel stickman. In Jump Mode, obstacles show the key you need to press. In Word Shooter, type the word on an obstacle to shoot it apart one letter at a time.
 
-Play online: [Letter Dash on GitHub Pages](https://reyn05.github.io/DinoGame/)
+Play online: [Letter Dash on GitHub Pages](https://reyn05.github.io/LetterDash/)
 
 ## Game modes
 
