@@ -29,6 +29,26 @@ Words are drawn from a shuffled list, so they do not repeat until the list has c
 - Save a best score, toggle sound and dark mode, or pause the game.
 - The game layout and touch controls support mobile browsers.
 
+## Development progress
+
+### Week 15 — Core runner and gameplay
+
+- Built the canvas-based runner with a pixel stickman and randomized letter obstacles.
+- Added matching-letter jumps, including short taps, higher jumps when holding a key, and the ability to jump before an obstacle is close.
+- Added score and best-score tracking, streaks, milestones, and progressive speed and obstacle spacing.
+- Added Relaxed and Challenge difficulties, plus double-jump, duck, and letter-sequence obstacles.
+- Added pause, sound, and dark-mode options.
+
+### Week 16 — New mode, mobile support, and release
+
+- Added Word Shooter: each correct letter fires a shot, damages the word target, and helps break it apart.
+- Expanded the word list and shuffled targets so they do not repeat until the list cycles through.
+- Improved the pixel stickman running animation and added responsive mobile sizing and touch controls.
+- Prevented the jump control from appearing or triggering in Word Shooter, where players type into the word-entry field.
+- Published the game with GitHub Pages and added an automatic deployment workflow.
+
+**Current status:** The game is playable online, with both Jump Mode and Word Shooter available.
+
 ## Controls
 
 | Action | Control |
