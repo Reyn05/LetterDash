@@ -91,14 +91,19 @@
 
     .hud-top, .hud-bottom {
       display: flex;
+      width: 100%;
       justify-content: space-between;
       gap: 12px;
     }
 
     .hud-bottom {
+      flex-wrap: wrap;
+      justify-content: flex-start;
       font-size: 0.78rem;
       letter-spacing: 0.04em;
     }
+
+    .hud-bottom #milestone { flex-basis: 100%; text-align: left; }
 
     .toolbar, .touch-controls {
       display: flex;
@@ -110,6 +115,47 @@
 
     .toolbar { margin: 0 0 14px; }
     .touch-controls { margin: 14px 0 0; }
+    .mode-select { margin-bottom: 10px; }
+    .mode-select button[aria-pressed="true"] { background: #d8ebdc; color: #23332d; }
+
+    :root[data-theme="dark"] .mode-select button[aria-pressed="true"] {
+      background: #526e5c;
+      color: #fff;
+    }
+
+    .word-entry {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 14px 0 0;
+    }
+
+    .word-entry[hidden] { display: none; }
+
+    .word-entry input {
+      width: min(230px, 60vw);
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      background: var(--panel);
+      color: var(--text);
+      font: inherit;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .word-entry input:focus-visible { outline: 3px solid #edaa4d; outline-offset: 2px; }
+
+    #milestone {
+      min-height: 1.4em;
+      font-weight: 800;
+      color: #b96d22;
+      transition: transform 180ms ease, opacity 180ms ease;
+    }
+
+    #milestone.pop { transform: scale(1.08); }
 
     button {
       border: 2px solid var(--border);
@@ -190,8 +236,16 @@
 <body>
   <main>
     <h1>Letter Dash</h1>
-    <p class="subtitle">A tiny dino run where every jump has a password.</p>
+    <p class="subtitle">A tiny stickman run where every jump has a password.</p>
 
+    <div class="toolbar mode-select" role="group" aria-label="Game mode">
+      <button id="jump-mode" type="button" aria-pressed="true">Jump mode</button>
+      <button id="word-mode" type="button" aria-pressed="false">Word shooter</button>
+    </div>
+    <div class="toolbar mode-select" role="group" aria-label="Difficulty mode">
+      <button id="relaxed-mode" type="button" aria-pressed="true">Relaxed</button>
+      <button id="challenge-mode" type="button" aria-pressed="false">Challenge</button>
+    </div>
     <div class="toolbar" role="group" aria-label="Game options">
       <button id="pause-button" type="button" disabled>Pause (P)</button>
       <button id="sound-button" type="button" aria-pressed="false">Sound: Off</button>
@@ -206,15 +260,17 @@
           <span class="score">SCORE <span id="score">00000</span></span>
         </div>
         <div class="hud-bottom">
+          <span id="play-mode-label">JUMP MODE</span>
           <span>BEST <span id="best-score">00000</span></span>
           <span>STREAK x<span id="streak">0</span></span>
           <span id="difficulty">WARMING UP</span>
+          <span id="milestone" aria-live="polite"></span>
         </div>
       </div>
       <div class="message" id="message">
         <div class="message-card">
           <h2 id="message-title">Ready, runner?</h2>
-          <p id="message-text">Jump over each letter tile by pressing the matching letter key.</p>
+          <p id="message-text">Match the letter key shown above each obstacle. Special obstacles ask for a double jump, a held duck, or a short letter sequence.</p>
           <button id="message-action" type="button" style="margin-top: 14px">Start game</button>
           <p style="margin-top: 12px"><kbd>Enter</kbd> to start</p>
         </div>
@@ -223,7 +279,12 @@
     <div class="touch-controls" role="group" aria-label="Touch controls">
       <button id="jump-button" type="button" disabled>Jump: —</button>
     </div>
-    <p class="help">Tap the matching letter for a short hop, or hold it longer for a higher jump. Build a streak for bonus points. Press <kbd>P</kbd> to pause.</p>
+    <div class="word-entry" id="word-form" hidden>
+      <label for="word-input">Type the word; each correct letter fires a shot</label>
+      <input id="word-input" type="text" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Obstacle word">
+    </div>
+    <p class="help" id="word-status" aria-live="polite" hidden></p>
+    <p class="help" id="controls-help">Match the letter: tap for a short hop or hold for a higher jump. Double obstacles need two presses; hold the letter to duck or enter a sequence as shown. Press <kbd>P</kbd> to pause.</p>
     <p class="help" id="storage-status" role="status" aria-live="polite"></p>
   </main>
 
@@ -235,6 +296,8 @@
       const bestScoreEl = document.querySelector("#best-score");
       const streakEl = document.querySelector("#streak");
       const difficultyEl = document.querySelector("#difficulty");
+      const milestoneEl = document.querySelector("#milestone");
+      const playModeLabel = document.querySelector("#play-mode-label");
       const message = document.querySelector("#message");
       const messageTitle = document.querySelector("#message-title");
       const messageText = document.querySelector("#message-text");
@@ -244,10 +307,30 @@
       const themeButton = document.querySelector("#theme-button");
       const jumpButton = document.querySelector("#jump-button");
       const storageStatus = document.querySelector("#storage-status");
+      const jumpModeButton = document.querySelector("#jump-mode");
+      const wordModeButton = document.querySelector("#word-mode");
+      const relaxedModeButton = document.querySelector("#relaxed-mode");
+      const challengeModeButton = document.querySelector("#challenge-mode");
+      const wordForm = document.querySelector("#word-form");
+      const wordInput = document.querySelector("#word-input");
+      const wordStatus = document.querySelector("#word-status");
+      const controlsHelp = document.querySelector("#controls-help");
 
       const groundY = 294;
       const player = { x: 112, y: groundY - 44, width: 42, height: 44, vy: 0, jumping: false };
       const letters = "ASDFJKL";
+      const sequences = ["ASD", "JKL", "FDS", "LKA"];
+      const targetWords = [
+        "SUN", "DINO", "STAR", "MOON", "DASH", "ROCK", "BIRD", "RUN",
+        "PINE", "TREE", "FROG", "FISH", "BEAR", "LION", "WOLF", "MOUSE",
+        "HORSE", "TIGER", "EAGLE", "CLOUD", "FLAME", "WATER", "EARTH", "GREEN",
+        "QUICK", "JUMP", "SHIP", "TRAIN", "PLANE", "ROBOT", "LASER", "SPACE",
+        "COMET", "NOVA", "ORBIT", "METEOR", "CRATER", "ROCKET", "SATURN", "VENUS",
+        "MARS", "PLUTO", "GALAXY", "COSMOS", "PLANET", "NEBULA", "STORM", "LIGHT",
+        "SHADOW", "BRAVE", "POWER", "MAGIC", "QUEST", "LEVEL", "SCORE", "BONUS",
+        "COINS", "SHIELD", "SWORD", "CASTLE", "DRAGON", "PUZZLE", "JUNGLE", "OCEAN"
+      ];
+      const milestones = [10, 25, 50, 100];
       const obstacleTypes = [
         { kind: "crate", width: 42, height: 46, color: "#f5c66b" },
         { kind: "tower", width: 44, height: 58, color: "#ed936d" },
@@ -255,12 +338,22 @@
       ];
       const maxJumpHoldFrames = 18;
       let obstacles = [];
+      let particles = [];
+      let projectiles = [];
+      let wordBag = [];
+      let lastTargetWord = "";
       let clouds = [{ x: 165, y: 66 }, { x: 520, y: 104 }, { x: 770, y: 53 }];
       let score = 0;
       let bestScore = 0;
       let streak = 0;
+      let clearedCount = 0;
+      let spawnedCount = 0;
+      let milestoneIndex = 0;
       let speed = 5;
       let spawnDistance = 650;
+      let playMode = "jump";
+      let typedWord = "";
+      let difficultyMode = "relaxed";
       let running = false;
       let gameOver = false;
       let paused = false;
@@ -268,6 +361,9 @@
       let jumpHeld = false;
       let jumpHoldFrames = 0;
       let activeJumpKey = "";
+      let activeDuckKey = "";
+      let ducking = false;
+      let milestoneTimeout = 0;
       let audioContext = null;
       let lastTime = 0;
       let animationId = 0;
@@ -298,22 +394,68 @@
           bestScoreEl.textContent = String(bestScore).padStart(5, "0");
           saveSetting("letterDashBest", String(bestScore));
         }
-        difficultyEl.textContent = score < 100 ? "WARMING UP"
+        const pace = score < 100 ? "WARMING UP"
           : score < 220 ? "QUICK"
           : score < 380 ? "FAST"
           : score < 540 ? "INTENSE"
           : "EXPERT";
+        difficultyEl.textContent = `${difficultyMode === "challenge" ? "CHALLENGE" : "RELAXED"} · ${pace}`;
+      }
+
+      function updateModeButtons() {
+        const canChange = !running;
+        jumpModeButton.disabled = !canChange;
+        wordModeButton.disabled = !canChange;
+        relaxedModeButton.disabled = !canChange;
+        challengeModeButton.disabled = !canChange;
+        jumpModeButton.setAttribute("aria-pressed", String(playMode === "jump"));
+        wordModeButton.setAttribute("aria-pressed", String(playMode === "shooter"));
+        relaxedModeButton.setAttribute("aria-pressed", String(difficultyMode === "relaxed"));
+        challengeModeButton.setAttribute("aria-pressed", String(difficultyMode === "challenge"));
+        playModeLabel.textContent = playMode === "shooter" ? "WORD SHOOTER" : "JUMP MODE";
+      }
+
+      function setPlayMode(mode) {
+        if (running) return;
+        playMode = mode;
+        typedWord = "";
+        wordInput.value = "";
+        wordStatus.textContent = "";
+        wordForm.hidden = playMode !== "shooter";
+        wordStatus.hidden = playMode !== "shooter";
+        jumpButton.closest(".touch-controls").hidden = playMode === "shooter";
+        controlsHelp.textContent = playMode === "shooter"
+          ? "Type the word shown. Each correct letter fires a shot and cracks the obstacle; finish the word to break it apart."
+          : "Match the letter: tap for a short hop or hold for a higher jump. Double obstacles need two presses; hold the letter to duck or enter a sequence as shown. Press P to pause.";
+        if (messageTitle.textContent === "Ready, runner?") {
+          messageText.textContent = playMode === "shooter"
+            ? "Type the word shown on each obstacle. Every correct letter fires a shot; finish the word to break it apart."
+            : "Match the letter key shown above each obstacle. Special obstacles ask for a double jump, a held duck, or a short letter sequence.";
+        }
+        updateControls();
       }
 
       function updateControls() {
         const next = obstacles[0];
-        const jumpWindow = speed * 33 + 35;
-        const canJump = running && !paused && !player.jumping && next
-          && next.x < player.x + jumpWindow && next.x > player.x - 20;
-        jumpButton.textContent = next ? `Jump: ${next.letter}` : "Jump: —";
-        jumpButton.disabled = !canJump;
+        const canAct = running && !paused && Boolean(next)
+          && (!player.jumping || next.challenge === "double" && !next.boosted
+            || next.challenge === "duck" || next.challenge === "sequence")
+          && !(next.challenge === "sequence" && next.sequenceProgress >= next.sequence.length);
+        if (playMode === "shooter") jumpButton.textContent = "Use word entry";
+        else if (!next) jumpButton.textContent = "Jump: —";
+        else if (next.challenge === "duck") jumpButton.textContent = `Hold ${next.letter} to duck`;
+        else if (next.challenge === "sequence") jumpButton.textContent = `Sequence: ${next.sequence[next.sequenceProgress] || "✓"}`;
+        else jumpButton.textContent = `${next.challenge === "double" && player.jumping ? "Boost" : "Jump"}: ${next.letter}`;
+        jumpButton.dataset.actionKey = next
+          ? next.challenge === "sequence" ? next.sequence[next.sequenceProgress] || "" : next.letter
+          : "";
+        jumpButton.disabled = playMode === "shooter" || !canAct;
+        const canTypeWord = running && !paused && Boolean(next)
+          && playMode === "shooter" && next.wordProgress < next.word.length;
+        wordInput.disabled = playMode !== "shooter" || !canTypeWord;
         pauseButton.disabled = !running;
         pauseButton.textContent = paused ? "Resume (P)" : "Pause (P)";
+        updateModeButtons();
       }
 
       function playTone(frequency, duration) {
@@ -345,16 +487,30 @@
 
       function reset() {
         obstacles = [];
+        particles = [];
+        projectiles = [];
+        wordBag = [];
+        lastTargetWord = "";
+        typedWord = "";
+        wordInput.value = "";
+        wordStatus.textContent = "";
         score = 0;
         streak = 0;
-        speed = 5;
-        spawnDistance = 650;
+        clearedCount = 0;
+        spawnedCount = 0;
+        milestoneIndex = 0;
+        speed = difficultyMode === "challenge" ? 6.3 : 4.5;
+        spawnDistance = difficultyMode === "challenge" ? 570 : 760;
+        milestoneEl.textContent = "";
+        clearTimeout(milestoneTimeout);
         player.y = groundY - player.height;
         player.vy = 0;
         player.jumping = false;
         jumpHeld = false;
         jumpHoldFrames = 0;
         activeJumpKey = "";
+        activeDuckKey = "";
+        ducking = false;
         running = true;
         gameOver = false;
         paused = false;
@@ -368,16 +524,141 @@
         updateControls();
       }
 
-      function jump(key, hold = false) {
-        if (!running || paused || player.jumping) return;
+      function registerClear(obstacle) {
+        clearedCount += 1;
+        streak += 1;
+        score += 10 + Math.min(streak * 2, 20);
+        streakEl.textContent = String(streak);
+        createBurst(player.x + player.width, groundY - 16, obstacle.type.color, 9);
+        if (milestoneIndex < milestones.length && clearedCount >= milestones[milestoneIndex]) {
+          showMilestone(milestones[milestoneIndex]);
+          milestoneIndex += 1;
+        }
+        if (obstacle.challenge === "duck") {
+          ducking = false;
+          activeDuckKey = "";
+        }
+        updateScoreDisplay();
+        if (playMode === "shooter") {
+          typedWord = "";
+          wordInput.value = "";
+          wordStatus.textContent = "Target destroyed!";
+        }
+        playTone(660 + Math.min(streak, 8) * 35, 0.14);
+      }
+
+      function fireLetterShot(obstacle) {
+        if (!obstacle || obstacle.passed) return;
+        const shotsInFlight = projectiles.filter(projectile => projectile.target === obstacle).length;
+        projectiles.push({
+          x: player.x + player.width,
+          y: player.y + 20,
+          target: obstacle,
+          speed: 30,
+          delay: shotsInFlight * 4,
+          hit: false
+        });
+        wordStatus.textContent = `${obstacle.damage}/${obstacle.word.length} hits · ${obstacle.wordProgress}/${obstacle.word.length} letters`;
+        playTone(900, 0.08);
+      }
+
+      function typeWordCharacter(character) {
+        const target = obstacles[0];
+        if (!running || paused || playMode !== "shooter" || !target
+          || target.wordProgress >= target.word.length) return false;
+        const key = character.toUpperCase();
+        if (key !== target.word[target.wordProgress]) {
+          typedWord = "";
+          target.wordProgress = 0;
+          wordInput.value = "";
+          wordStatus.textContent = `Wrong letter; word reset. ${target.damage}/${target.word.length} hits`;
+          return false;
+        }
+        typedWord += key;
+        target.wordProgress += 1;
+        wordInput.value = typedWord;
+        fireLetterShot(target);
+        return true;
+      }
+
+      function syncWordInput() {
+        const target = obstacles[0];
+        if (!running || paused || playMode !== "shooter" || !target) return;
+        const candidate = wordInput.value.toUpperCase().replace(/[^A-Z]/g, "");
+        if (!candidate.startsWith(typedWord)) {
+          wordInput.value = typedWord;
+          return;
+        }
+        for (const character of candidate.slice(typedWord.length)) {
+          if (!typeWordCharacter(character)) break;
+        }
+      }
+
+      function createBurst(x, y, color, count = 10) {
+        for (let i = 0; i < count; i += 1) {
+          const angle = Math.random() * Math.PI * 2;
+          const velocity = 1 + Math.random() * 3;
+          particles.push({
+            x, y,
+            vx: Math.cos(angle) * velocity,
+            vy: Math.sin(angle) * velocity - 1,
+            life: 22 + Math.random() * 16,
+            color
+          });
+        }
+      }
+
+      function showMilestone(count) {
+        milestoneEl.textContent = `Milestone! ${count} obstacles cleared`;
+        milestoneEl.classList.add("pop");
+        clearTimeout(milestoneTimeout);
+        milestoneTimeout = setTimeout(() => {
+          milestoneEl.classList.remove("pop");
+          milestoneEl.textContent = "";
+        }, 2400);
+      }
+
+      function handleLetterAction(key, hold = false) {
+        if (!running || paused) return;
         const next = obstacles[0];
-        const jumpWindow = speed * 33 + 35;
-        if (next && key.toUpperCase() === next.letter && next.x < player.x + jumpWindow && next.x > player.x - 20) {
+        if (!next) return;
+
+        if (next.challenge === "sequence") {
+          if (next.sequenceProgress >= next.sequence.length) return;
+          if (key.toUpperCase() === next.sequence[next.sequenceProgress]) {
+            next.sequenceProgress += 1;
+            playTone(480 + next.sequenceProgress * 90, 0.08);
+            createBurst(player.x + 35, player.y + 20, "#78c59a", 3);
+          } else {
+            next.sequenceProgress = key.toUpperCase() === next.sequence[0] ? 1 : 0;
+          }
+          return;
+        }
+
+        if (key.toUpperCase() !== next.letter) return;
+
+        if (next.challenge === "duck") {
+          ducking = true;
+          activeDuckKey = hold ? next.letter : "";
+          return;
+        }
+
+        if (next.challenge === "double" && player.jumping && !next.boosted) {
+          next.boosted = true;
+          player.vy = Math.min(player.vy, -10.5);
+          createBurst(player.x + 22, player.y + player.height, "#f5c66b", 12);
+          playTone(720, 0.12);
+          return;
+        }
+
+        if (!player.jumping) {
           player.vy = -13;
           player.jumping = true;
           jumpHeld = hold;
           jumpHoldFrames = 0;
-          activeJumpKey = hold ? next.letter : "";
+          activeJumpKey = hold && next.challenge !== "sequence" ? next.letter : "";
+          if (next.challenge === "double") next.boosted = false;
+          createBurst(player.x + 12, groundY - 5, "#a9c5a9", 5);
           playTone(420, 0.1);
         }
       }
@@ -395,21 +676,94 @@
       }
 
       function spawnObstacle() {
+        if (playMode === "shooter") {
+          const word = nextTargetWord();
+          const type = {
+            kind: "word",
+            width: Math.max(70, word.length * 18 + 22),
+            height: 48,
+            color: "#8fb8df"
+          };
+          obstacles.push({
+            x: canvas.width + 20,
+            y: groundY - type.height,
+            width: type.width,
+            height: type.height,
+            letter: word[0],
+            word,
+            wordProgress: 0,
+            damage: 0,
+            hitFlash: 0,
+            type,
+            challenge: "standard",
+            passed: false
+          });
+          wordStatus.textContent = `Type ${word} to shoot`;
+          const gapReduction = Math.min(score * (difficultyMode === "challenge" ? 0.24 : 0.14), 150);
+          const minGap = (difficultyMode === "challenge" ? 560 : 760) - gapReduction;
+          const maxGap = (difficultyMode === "challenge" ? 700 : 920) - gapReduction;
+          spawnDistance = minGap + Math.random() * (maxGap - minGap);
+          return;
+        }
+
         const letter = letters[Math.floor(Math.random() * letters.length)];
-        const type = obstacleTypes[Math.floor(Math.random() * obstacleTypes.length)];
+        let type = obstacleTypes[Math.floor(Math.random() * obstacleTypes.length)];
+        const specialEvery = difficultyMode === "challenge" ? 4 : 7;
+        spawnedCount += 1;
+        const special = spawnedCount % specialEvery === 0;
+        const challenge = special
+          ? ["double", "duck", "sequence"][Math.floor(Math.random() * 3)]
+          : "standard";
+        const sequence = sequences[Math.floor(Math.random() * sequences.length)];
+        let width = type.width;
+        let height = type.height;
+        let y = groundY - height;
+
+        if (challenge === "double") {
+          type = { kind: "double-wall", width: 58, height: 230, color: "#b96c5a" };
+          width = type.width;
+          height = type.height;
+          y = groundY - height;
+        } else if (challenge === "duck") {
+          type = { kind: "overhead", width: 78, height: 12, color: "#54a8b7" };
+          width = type.width;
+          height = type.height;
+          y = groundY - 42;
+        }
+
         obstacles.push({
           x: canvas.width + 20,
-          y: groundY - type.height,
-          width: type.width,
-          height: type.height,
-          letter,
+          y,
+          width,
+          height,
+          letter: challenge === "sequence" ? sequence[0] : letter,
           type,
+          challenge,
+          sequence: challenge === "sequence" ? sequence : "",
+          sequenceProgress: 0,
+          boosted: false,
           passed: false
         });
-        const gapReduction = Math.min(score * 0.2, 130);
-        const minGap = 650 - gapReduction;
-        const maxGap = 790 - gapReduction;
+        const gapReduction = Math.min(score * (difficultyMode === "challenge" ? 0.24 : 0.14), 150);
+        const minGap = (difficultyMode === "challenge" ? 560 : 760) - gapReduction;
+        const maxGap = (difficultyMode === "challenge" ? 700 : 920) - gapReduction;
         spawnDistance = minGap + Math.random() * (maxGap - minGap);
+      }
+
+      function nextTargetWord() {
+        if (wordBag.length === 0) {
+          wordBag = targetWords.slice();
+          for (let i = wordBag.length - 1; i > 0; i -= 1) {
+            const swapIndex = Math.floor(Math.random() * (i + 1));
+            [wordBag[i], wordBag[swapIndex]] = [wordBag[swapIndex], wordBag[i]];
+          }
+          if (wordBag.length > 1 && wordBag[wordBag.length - 1] === lastTargetWord) {
+            [wordBag[0], wordBag[wordBag.length - 1]] = [wordBag[wordBag.length - 1], wordBag[0]];
+          }
+        }
+
+        lastTargetWord = wordBag.pop();
+        return lastTargetWord;
       }
 
       function togglePause() {
@@ -417,6 +771,8 @@
         paused = !paused;
         jumpHeld = false;
         activeJumpKey = "";
+        ducking = false;
+        activeDuckKey = "";
         if (paused) {
           messageTitle.textContent = "Paused";
           messageText.textContent = "Take a breather. Your run is waiting.";
@@ -433,7 +789,10 @@
       function update(delta) {
         const step = Math.min(delta / 16.67, 2);
         score += step * 0.16;
-        speed = Math.min(5 + score / 100, 11);
+        const baseSpeed = difficultyMode === "challenge" ? 6.3 : 4.5;
+        const speedGain = difficultyMode === "challenge" ? score / 75 : score / 140;
+        const speedCap = difficultyMode === "challenge" ? 13 : 8;
+        speed = Math.min(baseSpeed + speedGain, speedCap);
         updateScoreDisplay();
 
         player.y += player.vy * step;
@@ -457,16 +816,43 @@
         if (spawnDistance <= 0) spawnObstacle();
         obstacles.forEach(obstacle => {
           obstacle.x -= speed * step;
-          if (!obstacle.passed && obstacle.x + obstacle.width < player.x) {
+          obstacle.hitFlash = Math.max(0, obstacle.hitFlash - step);
+          if (playMode === "jump" && !obstacle.passed && obstacle.x + obstacle.width < player.x) {
             obstacle.passed = true;
-            streak += 1;
-            score += 10 + Math.min(streak * 2, 20);
-            streakEl.textContent = String(streak);
-            updateScoreDisplay();
-            playTone(660 + Math.min(streak, 8) * 35, 0.14);
+            registerClear(obstacle);
           }
         });
-        obstacles = obstacles.filter(obstacle => obstacle.x + obstacle.width > -10);
+        projectiles.forEach(projectile => {
+          if (projectile.delay > 0) {
+            projectile.delay = Math.max(0, projectile.delay - step);
+            return;
+          }
+          projectile.x += projectile.speed * step;
+          if (projectile.x >= projectile.target.x) {
+            projectile.hit = true;
+            if (!projectile.target.passed) {
+              const target = projectile.target;
+              target.damage += 1;
+              target.hitFlash = 8;
+              createBurst(target.x + target.width / 2, target.y + target.height / 2, "#fff0a8", 5);
+              wordStatus.textContent = `${Math.min(target.damage, target.word.length)}/${target.word.length} hits · ${target.wordProgress}/${target.word.length} letters`;
+              if (target.wordProgress >= target.word.length && target.damage >= target.word.length) {
+                target.passed = true;
+                registerClear(target);
+              }
+            }
+          }
+        });
+        projectiles = projectiles.filter(projectile => !projectile.hit);
+        obstacles = obstacles.filter(obstacle => obstacle.x + obstacle.width > -10
+          && !(playMode === "shooter" && obstacle.passed));
+        particles = particles.filter(particle => particle.life > 0);
+        particles.forEach(particle => {
+          particle.x += particle.vx * step;
+          particle.y += particle.vy * step;
+          particle.vy += 0.12 * step;
+          particle.life -= step;
+        });
 
         clouds.forEach(cloud => {
           cloud.x -= speed * 0.18 * step;
@@ -474,9 +860,21 @@
         });
 
         for (const obstacle of obstacles) {
-          const overlaps = player.x + player.width - 7 > obstacle.x + 4
-            && player.x + 7 < obstacle.x + obstacle.width - 4
-            && player.y + player.height - 8 > obstacle.y + 8;
+          const horizontallyOverlaps = player.x + player.width - 7 > obstacle.x + 4
+            && player.x + 7 < obstacle.x + obstacle.width - 4;
+          const playerTop = player.y + (ducking ? 17 : 2);
+          const playerBottom = player.y + player.height;
+          const verticallyOverlaps = playerTop < obstacle.y + obstacle.height
+            && playerBottom > obstacle.y;
+          const overlaps = playMode === "shooter"
+            ? horizontallyOverlaps && verticallyOverlaps
+            : obstacle.challenge === "duck"
+              ? horizontallyOverlaps && verticallyOverlaps
+              : obstacle.challenge === "sequence"
+                ? horizontallyOverlaps && obstacle.sequenceProgress < obstacle.sequence.length
+                : obstacle.challenge === "double"
+                  ? horizontallyOverlaps && (!obstacle.boosted || verticallyOverlaps)
+                  : horizontallyOverlaps && verticallyOverlaps;
           if (overlaps) {
             endGame();
             return;
@@ -491,6 +889,84 @@
         ctx.arc(x + 21, y, 22, 0, Math.PI * 2);
         ctx.arc(x + 46, y + 11, 16, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      function drawCharacter(darkMode) {
+        const px = player.x;
+        const py = player.y;
+        const ink = darkMode ? "#e3eee6" : "#2d4940";
+        const face = darkMode ? "#17221e" : "#f5f8ee";
+        const isMoving = running && !paused && !player.jumping;
+        const phase = isMoving ? performance.now() / 90 : 0;
+        const stride = isMoving ? Math.sin(phase) : 0;
+        const bounce = isMoving ? Math.round(Math.max(0, Math.sin(phase * 2)) * 2) : 0;
+
+        function pixelLine(x1, y1, x2, y2) {
+          const dx = x2 - x1;
+          const dy = y2 - y1;
+          const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 4);
+          for (let i = 0; i <= steps; i += 1) {
+            const progress = steps === 0 ? 0 : i / steps;
+            const x = Math.round((x1 + dx * progress - px) / 4) * 4 + px;
+            const y = Math.round((y1 + dy * progress - py) / 4) * 4 + py;
+            ctx.fillRect(x - 2, y - 2, 4, 4);
+          }
+        }
+
+        ctx.fillStyle = ink;
+        if (ducking) {
+          ctx.fillRect(px + 27, py + 18, 12, 4);
+          ctx.fillRect(px + 23, py + 22, 16, 8);
+          ctx.fillRect(px + 14, py + 29, 21, 4);
+          ctx.fillRect(px + 10, py + 27, 8, 4);
+          ctx.fillRect(px + 34, py + 27, 8, 4);
+          ctx.fillRect(px + 20, py + 32, 4, 6);
+          ctx.fillRect(px + 31, py + 32, 4, 6);
+          ctx.fillRect(px + 15, py + 37, 10, 4);
+          ctx.fillRect(px + 29, py + 37, 10, 4);
+        } else {
+          ctx.fillRect(px + 22, py + 1 - bounce, 8, 4);
+          ctx.fillRect(px + 18, py + 5 - bounce, 16, 8);
+          ctx.fillRect(px + 22, py + 13 - bounce, 8, 3);
+          const headBottom = py + 16 - bounce;
+          if (player.jumping) {
+            pixelLine(px + 26, headBottom + 2, px + 26, py + 30);
+            pixelLine(px + 19, py + 22, px + 14, py + 16);
+            pixelLine(px + 33, py + 22, px + 39, py + 16);
+            pixelLine(px + 26, py + 29, px + 20, py + 35);
+            pixelLine(px + 20, py + 35, px + 16, py + 34);
+            pixelLine(px + 27, py + 29, px + 33, py + 34);
+            pixelLine(px + 33, py + 34, px + 38, py + 33);
+          } else {
+            const torsoTop = headBottom + 4;
+            const hipY = py + 31 - bounce;
+            pixelLine(px + 26, torsoTop, px + 26, hipY);
+
+            if (playMode === "shooter") {
+              pixelLine(px + 25, torsoTop + 2, px + 20, torsoTop + 8);
+              pixelLine(px + 20, torsoTop + 8, px + 15, torsoTop + 8);
+              pixelLine(px + 29, torsoTop + 2, px + 37, torsoTop);
+              pixelLine(px + 37, torsoTop, px + 43, torsoTop - 3);
+            } else {
+              const armSwing = stride * 7;
+              pixelLine(px + 21, torsoTop + 2, px + 17 - armSwing, torsoTop + 7);
+              pixelLine(px + 17 - armSwing, torsoTop + 7, px + 17 - armSwing, torsoTop + 12);
+              pixelLine(px + 31, torsoTop + 2, px + 35 + armSwing, torsoTop + 7);
+              pixelLine(px + 35 + armSwing, torsoTop + 7, px + 35 + armSwing, torsoTop + 12);
+            }
+
+            const leftKneeX = px + 24 + stride * 8;
+            const rightKneeX = px + 28 - stride * 8;
+            const lift = Math.max(0, Math.cos(phase)) * (isMoving ? 4 : 0);
+            pixelLine(px + 26, hipY, leftKneeX, py + 37 - lift);
+            pixelLine(leftKneeX, py + 37 - lift, px + 22 + stride * 12, py + 42 - lift);
+            pixelLine(px + 26, hipY, rightKneeX, py + 37 - Math.max(0, -Math.cos(phase)) * (isMoving ? 4 : 0));
+            pixelLine(rightKneeX, py + 37 - Math.max(0, -Math.cos(phase)) * (isMoving ? 4 : 0), px + 30 - stride * 12, py + 42 - Math.max(0, -Math.cos(phase)) * (isMoving ? 4 : 0));
+          }
+        }
+
+        ctx.fillStyle = face;
+        ctx.fillRect(ducking ? px + 33 : px + 29, ducking ? py + 21 : py + 7 - bounce, 3, 3);
       }
 
       function draw() {
@@ -520,52 +996,106 @@
           ctx.fillRect(x - offset, groundY + 24, 16, 3);
         }
 
-        // A compact, friendly dino silhouette.
-        const px = player.x;
-        const py = player.y;
-        const dinoColor = darkMode ? "#dcefe1" : "#2d4940";
-        ctx.fillStyle = dinoColor;
-        ctx.fillRect(px + 5, py + 16, 30, 25);
-        ctx.fillRect(px + 22, py + 2, 22, 22);
-        ctx.fillRect(px + 34, py + 10, 14, 8);
-        ctx.fillRect(px, py + 22, 10, 7);
-        ctx.fillStyle = darkMode ? "#243b34" : "#f5f8ee";
-        ctx.fillRect(px + 36, py + 7, 4, 4);
-        ctx.fillStyle = dinoColor;
-        if (!player.jumping && Math.floor(performance.now() / 100) % 2 === 0) {
-          ctx.fillRect(px + 10, py + 38, 7, 9);
-          ctx.fillRect(px + 27, py + 38, 7, 9);
-        } else {
-          ctx.fillRect(px + 11, py + 38, 7, 6);
-          ctx.fillRect(px + 27, py + 38, 7, 6);
-        }
+        const shadowWidth = player.jumping ? 23 : 31;
+        ctx.fillStyle = darkMode ? "#101a15aa" : "#23332d38";
+        ctx.beginPath();
+        ctx.ellipse(player.x + 23, groundY + 8, shadowWidth, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        drawCharacter(darkMode);
+
+        particles.forEach(particle => {
+          ctx.globalAlpha = Math.max(0, particle.life / 30);
+          ctx.fillStyle = particle.color;
+          ctx.fillRect(particle.x, particle.y, 5, 5);
+        });
+        ctx.globalAlpha = 1;
+
+        projectiles.forEach(projectile => {
+          ctx.strokeStyle = "#ffe38a";
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(projectile.x - 20, projectile.y);
+          ctx.lineTo(projectile.x, projectile.y);
+          ctx.stroke();
+          ctx.fillStyle = "#fff4bf";
+          ctx.beginPath();
+          ctx.arc(projectile.x, projectile.y, 5, 0, Math.PI * 2);
+          ctx.fill();
+        });
 
         obstacles.forEach(obstacle => {
-          ctx.fillStyle = obstacle.type.color;
-          ctx.strokeStyle = "#8c5a32";
+          const shakeX = obstacle.hitFlash > 0 ? Math.sin(performance.now() / 16) * 3 : 0;
+          const damageRatio = obstacle.word ? Math.min(obstacle.damage / obstacle.word.length, 1) : 0;
+          const drawWidth = obstacle.width * (1 - damageRatio * 0.25);
+          const drawHeight = obstacle.height * (1 - damageRatio * 0.25);
+          const drawX = obstacle.x + (obstacle.width - drawWidth) / 2 + shakeX;
+          const drawY = obstacle.word ? groundY - drawHeight : obstacle.y;
+          ctx.fillStyle = obstacle.word && obstacle.damage > 0 ? "#7395b5" : obstacle.type.color;
+          ctx.strokeStyle = obstacle.challenge === "duck" ? "#307185"
+            : obstacle.challenge === "double" ? "#a46d20"
+            : obstacle.challenge === "sequence" ? "#7657a4"
+            : "#8c5a32";
           ctx.lineWidth = 3;
-          if (obstacle.type.kind === "tower") {
+          if (obstacle.type.kind === "double-wall") {
             ctx.beginPath();
-            ctx.roundRect(obstacle.x + 8, obstacle.y, obstacle.width - 16, obstacle.height, 7);
-            ctx.roundRect(obstacle.x, obstacle.y + 8, obstacle.width, 18, 6);
+            ctx.roundRect(drawX, drawY, drawWidth, drawHeight, 7);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = "#f5d6a2";
+            for (let seamY = drawY + 42; seamY < drawY + drawHeight; seamY += 42) {
+              ctx.fillRect(drawX + 5, seamY, drawWidth - 10, 4);
+            }
+          } else if (obstacle.type.kind === "overhead") {
+            ctx.strokeStyle = "#307185";
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(drawX + 9, drawY - 20);
+            ctx.lineTo(drawX + 9, drawY);
+            ctx.moveTo(drawX + drawWidth - 9, drawY - 20);
+            ctx.lineTo(drawX + drawWidth - 9, drawY);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.roundRect(drawX, drawY, drawWidth, drawHeight, 5);
+            ctx.fill();
+            ctx.stroke();
+          } else if (obstacle.type.kind === "tower") {
+            ctx.beginPath();
+            ctx.roundRect(drawX + 8, drawY, drawWidth - 16, drawHeight, 7);
+            ctx.roundRect(drawX, drawY + 8, drawWidth, 18, 6);
             ctx.fill();
             ctx.stroke();
           } else {
             ctx.beginPath();
-            ctx.roundRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height, obstacle.type.kind === "barrier" ? 5 : 9);
+            ctx.roundRect(drawX, drawY, drawWidth, drawHeight, obstacle.type.kind === "barrier" ? 5 : 9);
             ctx.fill();
             ctx.stroke();
             if (obstacle.type.kind === "barrier") {
               ctx.fillStyle = "#ffffff77";
-              ctx.fillRect(obstacle.x + 8, obstacle.y + 5, 5, obstacle.height - 10);
-              ctx.fillRect(obstacle.x + obstacle.width - 13, obstacle.y + 5, 5, obstacle.height - 10);
+              ctx.fillRect(drawX + 8, drawY + 5, 5, drawHeight - 10);
+              ctx.fillRect(drawX + drawWidth - 13, drawY + 5, 5, drawHeight - 10);
+            }
+          }
+          if (obstacle.word && obstacle.damage > 0) {
+            ctx.strokeStyle = "#4a3e45";
+            ctx.lineWidth = 2;
+            for (let crack = 0; crack < Math.min(obstacle.damage, obstacle.word.length); crack += 1) {
+              const crackX = drawX + 10 + crack * (drawWidth - 20) / obstacle.word.length;
+              ctx.beginPath();
+              ctx.moveTo(crackX, drawY + 5);
+              ctx.lineTo(crackX - 3, drawY + drawHeight / 2);
+              ctx.lineTo(crackX + 2, drawY + drawHeight - 5);
+              ctx.stroke();
             }
           }
           ctx.fillStyle = "#493a2a";
-          ctx.font = "800 27px Trebuchet MS, sans-serif";
+          ctx.font = obstacle.type.kind === "overhead"
+            ? "800 13px Trebuchet MS, sans-serif"
+            : obstacle.word ? `800 ${Math.max(14, 18 * drawWidth / obstacle.width)}px Trebuchet MS, sans-serif`
+            : "800 27px Trebuchet MS, sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText(obstacle.letter, obstacle.x + obstacle.width / 2, obstacle.y + obstacle.height / 2 + 1);
+          ctx.fillText(obstacle.word || obstacle.letter, drawX + drawWidth / 2, drawY + drawHeight / 2 + 1);
         });
 
         if (obstacles[0]) {
@@ -574,7 +1104,15 @@
           ctx.font = "700 14px Trebuchet MS, sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "bottom";
-          ctx.fillText(`PRESS ${cue.letter}`, cue.x + cue.width / 2, cue.y - 9);
+          const instruction = playMode === "shooter" ? `TYPE ${cue.word} · ${cue.damage}/${cue.word.length}`
+            : cue.challenge === "duck" ? `HOLD ${cue.letter} TO DUCK`
+            : cue.challenge === "double" ? `DOUBLE JUMP ${cue.letter}`
+            : cue.challenge === "sequence" ? cue.sequence.split("").join(" → ")
+            : `PRESS ${cue.letter}`;
+          ctx.fillText(instruction, cue.x + cue.width / 2, cue.y - (cue.challenge === "standard" ? 9 : 23));
+          if (cue.challenge === "sequence" && cue.sequenceProgress > 0) {
+            ctx.fillText(`${cue.sequenceProgress}/${cue.sequence.length}`, cue.x + cue.width / 2, cue.y - 7);
+          }
         }
       }
 
@@ -588,7 +1126,7 @@
       }
 
       window.addEventListener("keydown", event => {
-        if (event.key.toLowerCase() === "p") {
+        if (event.key.toLowerCase() === "p" && playMode === "jump") {
           event.preventDefault();
           togglePause();
           return;
@@ -603,7 +1141,12 @@
           reset();
           return;
         }
-        if (/^[a-z]$/i.test(event.key)) jump(event.key, true);
+        if (event.repeat) return;
+        if (event.target === wordInput) return;
+        if (/^[a-z]$/i.test(event.key)) {
+          if (playMode === "shooter") typeWordCharacter(event.key);
+          else handleLetterAction(event.key, true);
+        }
       });
 
       window.addEventListener("keyup", event => {
@@ -611,28 +1154,56 @@
           jumpHeld = false;
           activeJumpKey = "";
         }
+        if (event.key.toUpperCase() === activeDuckKey) {
+          ducking = false;
+          activeDuckKey = "";
+        }
       });
 
+      relaxedModeButton.addEventListener("click", () => {
+        if (running) return;
+        difficultyMode = "relaxed";
+        updateModeButtons();
+        updateScoreDisplay();
+      });
+      challengeModeButton.addEventListener("click", () => {
+        if (running) return;
+        difficultyMode = "challenge";
+        updateModeButtons();
+        updateScoreDisplay();
+      });
+      jumpModeButton.addEventListener("click", () => setPlayMode("jump"));
+      wordModeButton.addEventListener("click", () => setPlayMode("shooter"));
       pauseButton.addEventListener("click", togglePause);
       messageAction.addEventListener("click", () => {
         if (paused) togglePause();
         else reset();
       });
       jumpButton.addEventListener("click", () => {
-        if (obstacles[0]) jump(obstacles[0].letter);
+        if (jumpButton.dataset.pointerAction !== "true" && obstacles[0]) {
+          handleLetterAction(jumpButton.dataset.actionKey);
+        }
+        jumpButton.dataset.pointerAction = "false";
       });
       jumpButton.addEventListener("pointerdown", event => {
-        if (obstacles[0]) jump(obstacles[0].letter, true);
-        if (jumpHeld) jumpButton.setPointerCapture(event.pointerId);
+        if (!obstacles[0]) return;
+        jumpButton.dataset.pointerAction = "true";
+        handleLetterAction(jumpButton.dataset.actionKey, true);
+        if (jumpHeld || ducking) jumpButton.setPointerCapture(event.pointerId);
       });
       jumpButton.addEventListener("pointerup", () => {
         jumpHeld = false;
         activeJumpKey = "";
+        ducking = false;
+        activeDuckKey = "";
       });
       jumpButton.addEventListener("pointercancel", () => {
         jumpHeld = false;
         activeJumpKey = "";
+        ducking = false;
+        activeDuckKey = "";
       });
+      wordInput.addEventListener("input", syncWordInput);
       soundButton.addEventListener("click", () => {
         soundEnabled = !soundEnabled;
         soundButton.textContent = `Sound: ${soundEnabled ? "On" : "Off"}`;
@@ -651,6 +1222,8 @@
       soundButton.textContent = `Sound: ${soundEnabled ? "On" : "Off"}`;
       soundButton.setAttribute("aria-pressed", String(soundEnabled));
       setTheme(readSetting("letterDashTheme", "light") === "dark" ? "dark" : "light", false);
+      setPlayMode("jump");
+      updateScoreDisplay();
       updateControls();
       draw();
     })();
