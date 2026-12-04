@@ -290,7 +290,7 @@
       <input id="word-input" type="text" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Obstacle word">
     </div>
     <p class="help" id="word-status" aria-live="polite" hidden></p>
-    <p class="help" id="controls-help">Match the letter: tap for a short hop or hold for a higher jump. Double obstacles need two presses; hold the letter to duck or enter a sequence as shown. Press <kbd>P</kbd> to pause.</p>
+    <p class="help" id="controls-help">Match the letter shown above each obstacle. On phones, tap the button showing that same letter; tap briefly for a short hop or hold for a higher jump. Double obstacles need two presses; hold the letter to duck or enter a sequence as shown. Press <kbd>P</kbd> to pause.</p>
     <p class="help" id="storage-status" role="status" aria-live="polite"></p>
   </main>
 
@@ -442,7 +442,7 @@
         jumpButton.closest(".touch-controls").hidden = playMode === "shooter";
         controlsHelp.textContent = playMode === "shooter"
           ? "Type the word shown. Each correct letter fires a shot and cracks the obstacle; finish the word to break it apart."
-          : "Match the letter: tap for a short hop or hold for a higher jump. Double obstacles need two presses; hold the letter to duck or enter a sequence as shown. Press P to pause.";
+          : "Match the letter shown above each obstacle. On phones, tap the button showing that same letter; tap briefly for a short hop or hold for a higher jump. Double obstacles need two presses; hold the letter to duck or enter a sequence as shown. Press P to pause.";
         if (messageTitle.textContent === "Ready, runner?") {
           messageText.textContent = playMode === "shooter"
             ? "Type the word shown on each obstacle. Every correct letter fires a shot; finish the word to break it apart."
@@ -460,8 +460,14 @@
         if (playMode === "shooter") jumpButton.textContent = "Use word entry";
         else if (!next) jumpButton.textContent = "Jump: —";
         else if (next.challenge === "duck") jumpButton.textContent = `Hold ${next.letter} to duck`;
-        else if (next.challenge === "sequence") jumpButton.textContent = `Sequence: ${next.sequence[next.sequenceProgress] || "✓"}`;
-        else jumpButton.textContent = `${next.challenge === "double" && player.jumping ? "Boost" : "Jump"}: ${next.letter}`;
+        else if (next.challenge === "sequence") {
+          const sequenceKey = next.sequence[next.sequenceProgress];
+          jumpButton.textContent = sequenceKey
+            ? `Tap ${sequenceKey} (${next.sequenceProgress + 1}/${next.sequence.length})`
+            : "Sequence complete";
+        }
+        else if (next.challenge === "double" && player.jumping) jumpButton.textContent = `Tap ${next.letter} to boost`;
+        else jumpButton.textContent = `Tap ${next.letter} to jump`;
         jumpButton.dataset.actionKey = next
           ? next.challenge === "sequence" ? next.sequence[next.sequenceProgress] || "" : next.letter
           : "";
