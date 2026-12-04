@@ -226,6 +226,12 @@
 
     @media (max-width: 520px) {
       body { padding: 14px; }
+      canvas {
+        height: clamp(220px, 68vw, 270px);
+        aspect-ratio: auto;
+        object-fit: cover;
+        object-position: left center;
+      }
       .hud { inset: 10px 12px auto; font-size: 0.8rem; }
       .hud-bottom { font-size: 0.65rem; }
       .message-card { padding: 16px 18px; }
@@ -317,6 +323,16 @@
       const controlsHelp = document.querySelector("#controls-help");
 
       const groundY = 294;
+      function getVisibleWorldWidth() {
+        const bounds = canvas.getBoundingClientRect();
+        const scale = Math.max(bounds.width / canvas.width, bounds.height / canvas.height);
+        return bounds.width / scale;
+      }
+
+      function getGameplayScale() {
+        return getVisibleWorldWidth() / canvas.width;
+      }
+
       const player = { x: 112, y: groundY - 44, width: 42, height: 44, vy: 0, jumping: false };
       const letters = "ASDFJKL";
       const sequences = ["ASD", "JKL", "FDS", "LKA"];
@@ -499,8 +515,9 @@
         clearedCount = 0;
         spawnedCount = 0;
         milestoneIndex = 0;
-        speed = difficultyMode === "challenge" ? 6.3 : 4.5;
-        spawnDistance = difficultyMode === "challenge" ? 570 : 760;
+        const gameplayScale = getGameplayScale();
+        speed = (difficultyMode === "challenge" ? 6.3 : 4.5) * gameplayScale;
+        spawnDistance = (difficultyMode === "challenge" ? 570 : 760) * gameplayScale;
         milestoneEl.textContent = "";
         clearTimeout(milestoneTimeout);
         player.y = groundY - player.height;
@@ -676,6 +693,8 @@
       }
 
       function spawnObstacle() {
+        const visibleWorldWidth = getVisibleWorldWidth();
+        const gameplayScale = visibleWorldWidth / canvas.width;
         if (playMode === "shooter") {
           const word = nextTargetWord();
           const type = {
@@ -685,7 +704,7 @@
             color: "#8fb8df"
           };
           obstacles.push({
-            x: canvas.width + 20,
+            x: visibleWorldWidth + 20,
             y: groundY - type.height,
             width: type.width,
             height: type.height,
@@ -700,8 +719,8 @@
           });
           wordStatus.textContent = `Type ${word} to shoot`;
           const gapReduction = Math.min(score * (difficultyMode === "challenge" ? 0.24 : 0.14), 150);
-          const minGap = (difficultyMode === "challenge" ? 560 : 760) - gapReduction;
-          const maxGap = (difficultyMode === "challenge" ? 700 : 920) - gapReduction;
+          const minGap = ((difficultyMode === "challenge" ? 560 : 760) - gapReduction) * gameplayScale;
+          const maxGap = ((difficultyMode === "challenge" ? 700 : 920) - gapReduction) * gameplayScale;
           spawnDistance = minGap + Math.random() * (maxGap - minGap);
           return;
         }
@@ -732,7 +751,7 @@
         }
 
         obstacles.push({
-          x: canvas.width + 20,
+          x: visibleWorldWidth + 20,
           y,
           width,
           height,
@@ -745,8 +764,8 @@
           passed: false
         });
         const gapReduction = Math.min(score * (difficultyMode === "challenge" ? 0.24 : 0.14), 150);
-        const minGap = (difficultyMode === "challenge" ? 560 : 760) - gapReduction;
-        const maxGap = (difficultyMode === "challenge" ? 700 : 920) - gapReduction;
+        const minGap = ((difficultyMode === "challenge" ? 560 : 760) - gapReduction) * gameplayScale;
+        const maxGap = ((difficultyMode === "challenge" ? 700 : 920) - gapReduction) * gameplayScale;
         spawnDistance = minGap + Math.random() * (maxGap - minGap);
       }
 
@@ -789,9 +808,10 @@
       function update(delta) {
         const step = Math.min(delta / 16.67, 2);
         score += step * 0.16;
-        const baseSpeed = difficultyMode === "challenge" ? 6.3 : 4.5;
-        const speedGain = difficultyMode === "challenge" ? score / 75 : score / 140;
-        const speedCap = difficultyMode === "challenge" ? 13 : 8;
+        const gameplayScale = getGameplayScale();
+        const baseSpeed = (difficultyMode === "challenge" ? 6.3 : 4.5) * gameplayScale;
+        const speedGain = (difficultyMode === "challenge" ? score / 75 : score / 140) * gameplayScale;
+        const speedCap = (difficultyMode === "challenge" ? 13 : 8) * gameplayScale;
         speed = Math.min(baseSpeed + speedGain, speedCap);
         updateScoreDisplay();
 
