@@ -115,6 +115,7 @@
 
     .toolbar { margin: 0 0 14px; }
     .touch-controls { margin: 14px 0 0; }
+    .touch-controls[hidden] { display: none; }
     .mode-select { margin-bottom: 10px; }
     .mode-select button[aria-pressed="true"] { background: #d8ebdc; color: #23332d; }
 
@@ -642,7 +643,7 @@
       }
 
       function handleLetterAction(key, hold = false) {
-        if (!running || paused) return;
+        if (!running || paused || playMode !== "jump") return;
         const next = obstacles[0];
         if (!next) return;
 
@@ -1206,13 +1207,14 @@
         else reset();
       });
       jumpButton.addEventListener("click", () => {
-        if (jumpButton.dataset.pointerAction !== "true" && obstacles[0]) {
+        if (playMode === "jump" && !jumpButton.disabled
+          && jumpButton.dataset.pointerAction !== "true" && obstacles[0]) {
           handleLetterAction(jumpButton.dataset.actionKey);
         }
         jumpButton.dataset.pointerAction = "false";
       });
       jumpButton.addEventListener("pointerdown", event => {
-        if (!obstacles[0]) return;
+        if (playMode !== "jump" || jumpButton.disabled || !obstacles[0]) return;
         jumpButton.dataset.pointerAction = "true";
         handleLetterAction(jumpButton.dataset.actionKey, true);
         if (jumpHeld || ducking) jumpButton.setPointerCapture(event.pointerId);
